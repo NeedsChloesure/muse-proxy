@@ -27,7 +27,8 @@ export function Field({
 }
 
 export function StatusPill({ status }: { status: string }) {
-	const kind = status === 'ok' ? 'ok' : status === 'error' ? 'bad' : 'muted';
+	if (status === 'ok') return null;
+	const kind = status === 'error' ? 'bad' : 'warn';
 	return <span className={`pill ${kind}`}>{status}</span>;
 }
 
@@ -118,7 +119,7 @@ export function ScopeMatrix({
 												<div className="muted mono">{resource.resourceKey}</div>
 											</td>
 											<td>
-												<span className={`pill ${resource.maxAccess === 'none' ? 'muted' : 'ok'}`}>{resource.maxAccess}</span>
+												<strong className={resource.maxAccess === 'none' ? 'muted' : undefined}>{resource.maxAccess}</strong>
 											</td>
 											<td>
 												{resource.maxAccess === 'none' ? (

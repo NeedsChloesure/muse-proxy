@@ -133,7 +133,7 @@ function AccountsPanel() {
 								</button>
 							</td>
 							<td>
-								{entry.disabledAt ? <span className="pill bad">disabled</span> : <span className="pill ok">active</span>}
+								{entry.disabledAt ? <span className="pill bad">disabled</span> : null}
 							</td>
 							<td style={{ textAlign: 'right' }}>
 								<button

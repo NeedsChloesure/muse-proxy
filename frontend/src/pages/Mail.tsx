@@ -135,11 +135,11 @@ export function MailPage() {
 										<div className="muted mono">{mailbox.address}</div>
 									</td>
 									<td>
-										<span className={`pill ${mailbox.enabled ? 'ok' : 'muted'}`}>{mailbox.enabled ? 'active' : 'disabled'}</span>
+										{mailbox.enabled ? null : <span className="pill bad">disabled</span>}
 									</td>
 									<td className="muted">{quotaLabel(mailbox)}</td>
 									<td>
-										<span className={`pill ${mailbox.maxAccess === 'none' ? 'muted' : 'ok'}`}>{mailbox.maxAccess}</span>
+										<strong className={mailbox.maxAccess === 'none' ? 'muted' : undefined}>{mailbox.maxAccess}</strong>
 									</td>
 									<td className="muted">{mailbox.lastReceivedAt ? formatDate(mailbox.lastReceivedAt) : 'never'}</td>
 								</tr>
@@ -335,7 +335,7 @@ export function MailboxPage() {
 				<div>
 					<h1>
 						{mailbox.displayName || mailbox.address}{' '}
-						<span className={`pill ${mailbox.enabled ? 'ok' : 'muted'}`}>{mailbox.enabled ? 'active' : 'disabled'}</span>
+						{mailbox.enabled ? null : <span className="pill bad">disabled</span>}
 					</h1>
 					<div className="muted mono">{mailbox.address}</div>
 				</div>

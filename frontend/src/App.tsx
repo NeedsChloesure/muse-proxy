@@ -65,7 +65,6 @@ function Shell({ account, onSignOut }: { account: Account; onSignOut: () => void
 			<nav className="sidebar">
 				<NavLink to="/" className="brand">
 					Muse Proxy
-					<span>agent access gateway</span>
 				</NavLink>
 				<NavLink to="/" end className="navlink">
 					Connections

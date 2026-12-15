@@ -118,7 +118,7 @@ export function KeysPage() {
 										</td>
 										<td className="mono muted nowrap">{key.prefix}…</td>
 										<td>
-											{key.active ? <span className="pill ok">active</span> : <span className="pill bad">expired</span>}
+											{!key.active ? <span className="pill bad">expired</span> : null}
 											{usage?.pill ? <span className={`pill ${usage.pill.tone}`}>{usage.pill.text}</span> : null}
 										</td>
 										<td className="muted">{usage?.used ?? (key.lastUsedAt ? relativeTime(key.lastUsedAt) : 'never')}</td>

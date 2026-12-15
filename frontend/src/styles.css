@@ -76,6 +76,11 @@ code {
 	flex-direction: column;
 	gap: 0.35rem;
 	background: var(--panel);
+	position: sticky;
+	top: 0;
+	align-self: start;
+	height: 100vh;
+	overflow-y: auto;
 }
 
 .brand {
@@ -85,13 +90,6 @@ code {
 	text-decoration: none;
 	color: inherit;
 	padding: 0 0.5rem 0.75rem;
-}
-
-.brand span {
-	display: block;
-	font-weight: 400;
-	font-size: 0.75rem;
-	color: var(--muted);
 }
 
 .navlink {
