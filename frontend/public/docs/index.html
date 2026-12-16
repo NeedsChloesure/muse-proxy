@@ -28,7 +28,7 @@
 		<p class="muted">A gateway that trades a password for scoped, revocable API keys.</p>
 
 		<div class="note">
-			<p><strong>Reading this as an agent?</strong> Load <a href="/api/agent">/api/agent</a> with your key first — it reports exactly which connections and collections you can reach, and at what level. Also read <a href="/llms.txt">/llms.txt</a>.</p>
+			<p><strong>Reading this as an agent?</strong> Load <a href="/api/agent">/api/agent</a> with your key first — it reports exactly which connections and collections you can reach, and at what level. If your client speaks MCP, <code>POST /api/mcp</code> exposes the same surface as tools. Also read <a href="/llms.txt">/llms.txt</a>.</p>
 		</div>
 
 		<h2>Why this exists</h2>
@@ -76,6 +76,21 @@ X-Muse-Notices-Url: /api/agent/notices</code></pre>
 			<li><a href="/docs/agent/caldav.html">caldav</a> — CalDAV and CardDAV, spoken directly.</li>
 			<li><a href="/docs/agent/mail.html">mail</a> — inbound email hosted by this Worker, scoped mailbox by mailbox.</li>
 		</ul>
+
+		<h2>MCP</h2>
+		<p>If your client speaks the Model Context Protocol, use the same key against a Streamable HTTP endpoint instead of constructing HTTP requests:</p>
+		<pre><code>POST /api/mcp
+Authorization: Bearer muse_...
+Content-Type: application/json</code></pre>
+		<p>The endpoint is stateless: it issues no <code>Mcp-Session-Id</code>, answers <code>GET</code> and <code>DELETE</code> with <code>405</code>, and returns a single JSON object per request. It serves both eras of the protocol:</p>
+		<table>
+			<thead><tr><th>Client</th><th>How it starts</th></tr></thead>
+			<tbody>
+				<tr><td>Modern (<code>2026-07-28</code>)</td><td>Declares <code>io.modelcontextprotocol/protocolVersion</code> in each request's <code>_meta</code>, mirrors it in <code>MCP-Protocol-Version</code>, and sets <code>Mcp-Method</code> (plus <code>Mcp-Name</code> on <code>tools/call</code>). <code>server/discover</code> advertises versions and capabilities.</td></tr>
+				<tr><td>Legacy (<code>2025-11-25</code> and earlier)</td><td>Opens with <code>initialize</code> and omits the mirrored headers.</td></tr>
+			</tbody>
+		</table>
+		<p>Tools: <code>muse_catalog</code>, <code>muse_notices</code>, <code>muse_ack_notices</code>, <code>caldav_request</code>, <code>caldav_list_events</code>, <code>caldav_get_object</code>, <code>caldav_put_object</code>, <code>caldav_delete_object</code>, <code>mail_list_mailboxes</code>, <code>mail_list_messages</code>, <code>mail_get_message</code>, <code>mail_update_message</code>, <code>mail_delete_message</code>. Start with <code>muse_catalog</code>: it names the connection ids and resource keys every other tool takes, with the effective access on each. A refused tool returns <code>isError: true</code> carrying the same <code>required</code> / <code>effective</code> / <code>permittedResources</code> body described below.</p>
 
 		<h2>Refusals tell you what to do</h2>
 		<p>A denied request is a <code>403</code> with a body naming the required level, the level you actually have, and the resources you are allowed to use:</p>

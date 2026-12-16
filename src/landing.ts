@@ -28,6 +28,8 @@ description of this deployment instead:
   GET /api/agent/openapi.json    OpenAPI 3.1 specification for this exact version.
   GET /api/agent/notices         Changes the account owner made that affect you
                                  (reduced access, rotated credentials, API updates).
+  POST /api/mcp                  The same capability as MCP tools, if your client
+                                 speaks the Model Context Protocol.
   GET /llms.txt                  Short orientation for language models.
   /docs/                         Documentation, versioned with the code.
 
@@ -80,6 +82,7 @@ function html(): string {
 			<li><code>GET <a href="/api/agent">/api/agent</a></code> — service catalog. Add <code>Authorization: Bearer &lt;key&gt;</code> to learn which connections and collections your key can reach, and at what access level.</li>
 			<li><code>GET <a href="/api/agent/openapi.json">/api/agent/openapi.json</a></code> — OpenAPI 3.1 specification for this exact version.</li>
 			<li><code>GET <a href="/api/agent/notices">/api/agent/notices</a></code> — changes that affect you: reduced access, rotated credentials, API updates.</li>
+			<li><code>POST <a href="/api/mcp">/api/mcp</a></code> — the same capability, spoken as MCP tools over Streamable HTTP.</li>
 			<li><a href="/llms.txt">/llms.txt</a> — short orientation for language models.</li>
 			<li><a href="/docs/">/docs/</a> — documentation, versioned with the code.</li>
 		</ul>

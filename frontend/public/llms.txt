@@ -22,6 +22,9 @@ service is that you never see it.
   credentials rotated, the API version moved. Read these and tell the human you
   are working for.
 - `/docs/` — human-readable documentation. `/docs/changelog.html` lists API changes.
+- `POST /api/mcp` — the same agent surface spoken as MCP (Model Context Protocol)
+  over Streamable HTTP. If your client speaks MCP, prefer it: it names the tools
+  and their schemas instead of asking you to construct requests.
 
 ## Authentication
 
@@ -42,7 +45,8 @@ own vocabulary. Read that instead of retrying blindly.
 
 ## Versioning
 
-The API is date-versioned. Every response carries `X-Muse-Api-Version`.
+The API is date-versioned. Every response carries `X-Muse-Api-Version`, and the
+MCP endpoint also echoes the negotiated `MCP-Protocol-Version`.
 `api_version_updated` notices are delivered when it changes.
 
 ## Endpoints
@@ -52,6 +56,29 @@ The API is date-versioned. Every response carries `X-Muse-Api-Version`.
 - `GET  /api/agent/notices` — pending notices
 - `POST /api/agent/notices/ack` — acknowledge notices (`{ "ids": [...] }`)
 - `*    /api/agent/<service>/<connectionId>/<path>` — the service itself
+- `POST /api/mcp` — the same surface over MCP Streamable HTTP (see below)
+
+## MCP
+
+`POST /api/mcp` is an MCP endpoint authenticated with the same
+`Authorization: Bearer muse_...`. It is stateless: there is no `Mcp-Session-Id`,
+`GET` and `DELETE` return `405`, and each request gets one JSON response.
+
+Modern clients (`2026-07-28`) send `MCP-Protocol-Version`, `Mcp-Method`, and on a
+`tools/call` also `Mcp-Name`, mirroring the body; the request `_meta` carries
+`io.modelcontextprotocol/protocolVersion`. Legacy clients send `initialize` with
+`protocolVersion` (`2025-11-25` or earlier) and omit those headers; both eras get
+the same tools and the same refusals.
+
+Tools: `muse_catalog`, `muse_notices`, `muse_ack_notices`, `caldav_request`,
+`caldav_list_events`, `caldav_get_object`, `caldav_put_object`,
+`caldav_delete_object`, `mail_list_mailboxes`, `mail_list_messages`,
+`mail_get_message`, `mail_update_message`, `mail_delete_message`.
+
+Call `muse_catalog` first: it names the `connectionId` and resource keys every
+other tool takes, with your effective access on each. A refused tool returns
+`isError: true` with the same `required` / `effective` / `permittedResources`
+body the HTTP API returns.
 
 ## Services
 

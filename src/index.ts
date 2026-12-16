@@ -12,6 +12,7 @@
  *   /api/agent/<service>/*   provider-owned agent API — dispatched raw, because
  *                            providers accept arbitrary HTTP methods a
  *                            method-based router would not match
+ *   /api/mcp                 MCP Streamable HTTP endpoint (Bearer key)
  *   /api/*                   admin + agent JSON API (Hono)
  *   /user/*                  SPA shell, with client-side route fallback
  *   /docs/*, /llms.txt       static assets
@@ -27,9 +28,11 @@ import type { AppBindings } from './auth/middleware';
 import { handleAgentRequest } from './agent/router';
 import { renderLanding } from './landing';
 import { handleEmail } from './mail/email';
+import { handleMcpRequest } from './mcp/router';
 import { problem, toErrorResponse } from './lib/http';
 
 const AGENT_PREFIX = '/api/agent';
+const MCP_PATH = '/api/mcp';
 
 /**
  * The JSON API. The agent namespace is dispatched before this router because
@@ -57,6 +60,11 @@ export default {
 			if (path === AGENT_PREFIX || path.startsWith(AGENT_PREFIX + '/')) {
 				return await handleAgentRequest(request, env, ctx);
 			}
+
+			// MCP is its own transport: one endpoint, POST only, authenticated with
+			// the same Bearer key. Dispatched before the Hono router so its status
+			// codes and headers are not rewritten by the JSON API's envelope.
+			if (path === MCP_PATH || path === MCP_PATH + '/') return await handleMcpRequest(request, env, ctx);
 
 			if (path === '/api' || path.startsWith('/api/')) {
 				return await api.fetch(request, env, ctx);

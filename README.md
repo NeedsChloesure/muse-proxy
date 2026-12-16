@@ -101,6 +101,38 @@ Each account owns one local `Mail` connection. Every mailbox is a resource on th
 - Owner-only actions: creating/deleting a mailbox and minting keys. An agent key can read, flag, delete, trim and purge mail inside the mailboxes it was granted; it cannot create a mailbox or issue another key.
 - Every address still needs a Cloudflare Email Routing rule that sends it to this Worker. Mail for an unknown or disabled address is rejected at delivery.
 
+## MCP (HTTP)
+
+MCP clients can use the same key against `POST /api/mcp`, a Streamable HTTP endpoint. Nothing is remapped: a tool
+call becomes an ordinary request on the agent API, so the two-layer permission model, the guided 403s and the
+notice signalling apply unchanged — MCP is another way to speak the agent surface, not another way into it.
+
+The endpoint is dual-era. It serves the stateless revision (`2026-07-28`, where the version and client identity
+travel in each request's `_meta` and `server/discover` advertises capability) and the `initialize` handshake used
+by `2025-11-25` and earlier. It mints no `Mcp-Session-Id`, answers `GET` and `DELETE` with `405`, and returns one
+JSON object per request rather than an SSE stream.
+
+Tools: `muse_catalog` and `muse_notices` / `muse_ack_notices` for orientation; `caldav_request`,
+`caldav_list_events`, `caldav_get_object`, `caldav_put_object`, `caldav_delete_object`; and
+`mail_list_mailboxes`, `mail_list_messages`, `mail_get_message`, `mail_update_message`,
+`mail_delete_message`. Start with `muse_catalog` — it names the `connectionId` and resource keys every other tool
+needs, with the effective access level for each.
+
+```bash
+curl -sS https://<this-host>/api/mcp \
+  -H "Authorization: Bearer muse_..." \
+  -H "Content-Type: application/json" \
+  -H "MCP-Protocol-Version: 2026-07-28" \
+  -H "Mcp-Method: tools/call" \
+  -H "Mcp-Name: muse_catalog" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+        "name":"muse_catalog","arguments":{},
+        "_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'
+```
+
+A legacy client sends `initialize` instead and omits the mirrored headers; both eras get the same tools and the
+same refusals.
+
 ## Using it with an agent/Muse
 
 Self-configuration should work, tell your agent to fetch the home page, and any agent should recognize and attempt configuration. This behavior is tested and works for at least one supported service, CalDAV. 
@@ -111,7 +143,7 @@ Self-configuration should work, tell your agent to fetch the home page, and any 
 
 3. The agent should investigate and write its own tooling for accessing the services you have configured.
 
-Agents send the apikeys as `Authorization: Bearer muse_...`. Machine-readable documentation is at `/llms.txt` and `/api/agent/openapi.json`, with per-service prose under `/docs/`.
+Agents send the apikeys as `Authorization: Bearer muse_...`. Machine-readable documentation is at `/llms.txt` and `/api/agent/openapi.json`, with per-service prose under `/docs/`. MCP clients point at `POST /api/mcp` with the same key.
 
 ## Operating notes
 
@@ -125,8 +157,9 @@ Agents send the apikeys as `Authorization: Bearer muse_...`. Machine-readable do
 - **`ALLOW_INSECURE_HTTP`** — permits plain `http://` upstreams. Off by default,
   because upstream credentials would otherwise travel in the clear.
 - **`AGENT_CORS_ORIGIN`** — one or more comma-separated origins allowed to call
-  `/api/agent` from a browser. Preflight advertises the full supported DAV method
-  set. Empty disables CORS entirely.
+  `/api/agent` or `/api/mcp` from a browser. Preflight advertises the full
+  supported DAV method set, or the MCP method and header set at `/api/mcp`.
+  Empty disables CORS entirely, and a present-but-unlisted `Origin` is refused.
 - **`DEFAULT_DOMAIN`** — mail domain used when the console is given a bare name
   instead of a full address.
 - **`MAX_MESSAGE_BYTES`** — largest inbound message accepted (10 MiB by default;
