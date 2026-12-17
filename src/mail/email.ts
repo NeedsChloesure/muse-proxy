@@ -262,12 +262,18 @@ export async function ingestEmail(message: ForwardableEmailMessage, env: Env): P
 
 	const uploadedKvKeys: string[] = [];
 	let attachmentBytesStored = 0;
+	// Bound BLOBs expand in D1's RPC arguments, so cap total inline bytes per
+	// message as well as each attachment to keep the batch under the 32 MiB limit.
+	let inlineBytes = 0;
 	for (const attachment of attachments.slice(0, MAX_ATTACHMENTS)) {
 		const bytes = attachmentBytes(attachment.content);
 		if (bytes.byteLength === 0 && !attachment.filename) continue;
 
 		const attachmentId = newId('att', 12);
-		const wantsInline = bytes.byteLength <= config.inlineAttachmentMax;
+		const wantsInline =
+			bytes.byteLength <= config.inlineAttachmentMax &&
+			inlineBytes + bytes.byteLength <= config.inlineAttachmentMax;
+		if (wantsInline) inlineBytes += bytes.byteLength;
 		let storage: 'd1' | 'kv' | 'unavailable' = wantsInline ? 'd1' : 'kv';
 		const data: Uint8Array | null = wantsInline ? bytes : null;
 		let kvKey: string | null = null;

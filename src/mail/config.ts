@@ -33,9 +33,10 @@ export function mailConfigFrom(env: Env): MailConfig {
 		defaultDomain: (env.DEFAULT_DOMAIN ?? '').trim().toLowerCase(),
 		// Keep under the platform ceiling even if configured higher.
 		maxMessageBytes: intFrom(env.MAX_MESSAGE_BYTES, 10 * MB, 1024, INBOUND_PLATFORM_LIMIT),
-		// Prefer D1 for attachments up to 6 MiB; KV writes are more valuable. The
-		// real D1 row limit was measured at about 8 MiB, so 6 MiB leaves headroom.
-		inlineAttachmentMax: intFrom(env.INLINE_ATTACHMENT_MAX, 6 * MB, 0, 6 * MB),
+		// Prefer D1 for attachments up to 4 MiB; KV writes are more valuable. D1
+		// binding turns a BLOB into a number array, so a larger value exceeds the
+		// Workers 32 MiB serialized RPC limit before the query reaches D1.
+		inlineAttachmentMax: intFrom(env.INLINE_ATTACHMENT_MAX, 4 * MB, 0, 4 * MB),
 		rawInlineMax: intFrom(env.RAW_INLINE_MAX, 128 * 1024, 0, 1_600_000),
 		maxBodyBytes: intFrom(env.MAX_BODY_BYTES, 512 * 1024, 1024, 1_700_000),
 		retentionDays: intFrom(env.RETENTION_DAYS, 0, 0, 3650),

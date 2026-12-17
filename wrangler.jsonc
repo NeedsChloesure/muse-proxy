@@ -93,8 +93,8 @@
 		"DEFAULT_DOMAIN": "maildrop.beautiful.computer",
 		/** Largest inbound message accepted, in bytes. Cloudflare caps inbound mail at 25 MiB. */
 		"MAX_MESSAGE_BYTES": "10485760",
-		/** Attachments at or below this size are stored as D1 BLOBs; larger ones go to KV. 6 MiB stays below D1's measured ~8 MiB row limit. */
-		"INLINE_ATTACHMENT_MAX": "6291456",
+		/** Attachments at or below this size are stored as D1 BLOBs; larger ones go to KV. 4 MiB stays below the Workers 32 MiB serialized RPC limit. */
+		"INLINE_ATTACHMENT_MAX": "4194304",
 		/** Raw RFC 822 source is kept inline only when it fits in this many bytes. */
 		"RAW_INLINE_MAX": "131072",
 		/** Text and HTML bodies are truncated to this many bytes each. */

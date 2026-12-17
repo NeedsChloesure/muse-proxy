@@ -295,6 +295,38 @@ describe('mail', () => {
 		expect(after.status).toBe(404);
 	});
 
+	it('stores attachments at or below the D1 limit in D1', async () => {
+		const { cookie } = await signUp('alice');
+		await createMailbox(cookie, 'inline@mail.test');
+		const content = 'x'.repeat(1_500_000);
+		expect(
+			await deliver(
+				rawEmail({
+					to: 'inline@mail.test',
+					subject: 'D1 attachment',
+					attachment: { filename: 'inline.txt', content },
+				}),
+				'inline@mail.test',
+			),
+		).toBeNull();
+
+		const listed = await adminOk<MessageListPayload>(
+			cookie,
+			'/api/admin/mail/mailboxes/inline%40mail.test/messages',
+		);
+		const detail = await adminOk<MessagePayload>(
+			cookie,
+			`/api/admin/mail/messages/${listed.data.messages[0]!.id}`,
+		);
+		const attachment = detail.data.message.attachments[0]!;
+		expect(attachment.storage).toBe('d1');
+		expect(attachment.sizeBytes).toBeGreaterThanOrEqual(content.length);
+
+		const download = await SELF.fetch(url(attachment.url), { headers: { cookie } });
+		expect(download.status).toBe(200);
+		expect((await download.arrayBuffer()).byteLength).toBe(attachment.sizeBytes);
+	});
+
 	it('enforces reject_new quotas and spills large attachments to KV', async () => {
 		const { cookie } = await signUp('alice');
 		await createMailbox(cookie, 'full@mail.test', { quotaMessages: 1, overflow: 'reject_new' });
@@ -304,7 +336,7 @@ describe('mail', () => {
 		);
 
 		await createMailbox(cookie, 'big@mail.test');
-		const content = 'x'.repeat(6 * 1024 * 1024 + 1);
+		const content = 'x'.repeat(4 * 1024 * 1024 + 1);
 		expect(
 			await deliver(
 				rawEmail({
