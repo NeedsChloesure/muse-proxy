@@ -33,9 +33,9 @@ export function mailConfigFrom(env: Env): MailConfig {
 		defaultDomain: (env.DEFAULT_DOMAIN ?? '').trim().toLowerCase(),
 		// Keep under the platform ceiling even if configured higher.
 		maxMessageBytes: intFrom(env.MAX_MESSAGE_BYTES, 10 * MB, 1024, INBOUND_PLATFORM_LIMIT),
-		// Prefer D1 for attachments up to 1 MiB; KV writes are more valuable. D1
-		// rows and values top out at 2 MB, so leave room for row metadata.
-		inlineAttachmentMax: intFrom(env.INLINE_ATTACHMENT_MAX, 1 * MB, 0, 1_900_000),
+		// Prefer D1 for attachments up to 6 MiB; KV writes are more valuable. The
+		// real D1 row limit was measured at about 8 MiB, so 6 MiB leaves headroom.
+		inlineAttachmentMax: intFrom(env.INLINE_ATTACHMENT_MAX, 6 * MB, 0, 6 * MB),
 		rawInlineMax: intFrom(env.RAW_INLINE_MAX, 128 * 1024, 0, 1_600_000),
 		maxBodyBytes: intFrom(env.MAX_BODY_BYTES, 512 * 1024, 1024, 1_700_000),
 		retentionDays: intFrom(env.RETENTION_DAYS, 0, 0, 3650),

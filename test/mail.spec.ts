@@ -304,7 +304,7 @@ describe('mail', () => {
 		);
 
 		await createMailbox(cookie, 'big@mail.test');
-		const content = 'x'.repeat(1_200_000);
+		const content = 'x'.repeat(6 * 1024 * 1024 + 1);
 		expect(
 			await deliver(
 				rawEmail({
