@@ -86,11 +86,11 @@
 		/** Optional comma-separated origins allowed to call /api/agent from a browser. Empty disables CORS entirely. */
 		"AGENT_CORS_ORIGIN": "",
 		/**
-		 * Mail, merged from Maildrop. Addresses may still be on the Maildrop domain
-		 * even though the HTTP hostname is retired: Cloudflare Email Routing targets
-		 * the Worker, not a custom HTTP route.
+		 * Default domain for bare mailbox names. Migrated addresses may still use
+		 * the Maildrop domain: Cloudflare Email Routing targets the Worker, not a
+		 * custom HTTP route.
 		 */
-		"DEFAULT_DOMAIN": "maildrop.beautiful.computer",
+		"DEFAULT_DOMAIN": "beautiful.computer",
 		/** Largest inbound message accepted, in bytes. Cloudflare caps inbound mail at 25 MiB. */
 		"MAX_MESSAGE_BYTES": "10485760",
 		/** Attachments at or below this size are stored as D1 BLOBs; larger ones go to KV. 4 MiB stays below the Workers 32 MiB serialized RPC limit. */

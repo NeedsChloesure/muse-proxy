@@ -164,10 +164,12 @@ Agents send the apikeys as `Authorization: Bearer muse_...`. Machine-readable do
   instead of a full address.
 - **`MAX_MESSAGE_BYTES`** — largest inbound message accepted (10 MiB by default;
   Cloudflare's ceiling is 25 MiB).
-- **`INLINE_ATTACHMENT_MAX`** — attachments at or below this size stay in D1;
-  larger ones go to `ATTACHMENTS` KV (4 MiB by default). Keep it at or below
-  4 MiB: binding a BLOB turns it into a number array, so a larger attachment
-  exceeds the Workers 32 MiB serialized RPC limit.
+- **`INLINE_ATTACHMENT_MAX`** — D1 storage cap (4 MiB by default). Each
+  attachment must be at or below this size, and the total of all D1 attachments
+  in one message must also be at or below it. Attachments over the message
+  budget go to `ATTACHMENTS` KV even when each one is under 4 MiB. Keep it at
+  or below 4 MiB: binding a BLOB turns it into a number array, so a larger
+  total exceeds the Workers 32 MiB serialized RPC limit.
 - **`RAW_INLINE_MAX`**, **`MAX_BODY_BYTES`** — raw source and body retention
   budgets per message. `raw_available` is false when the source was not kept.
 - **`RETENTION_DAYS`** — stored for future use. `trim` and `purge` are the active
