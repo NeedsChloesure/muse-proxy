@@ -54,11 +54,28 @@ export function MailPage() {
 	const [quotaMb, setQuotaMb] = useState('0');
 	const [quotaMessages, setQuotaMessages] = useState('0');
 	const [overflow, setOverflow] = useState<MailOverflow>('trim_oldest');
+	const [retentionDays, setRetentionDays] = useState('0');
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
 
 	const mailboxes = listed.data?.mailboxes ?? [];
+
+	async function setAccess(mailbox: Mailbox, maxAccess: Access) {
+		if (!mailbox.resourceId) return;
+		setBusy(true);
+		setError(null);
+		setNotice(null);
+		try {
+			await api.connections.setResourceAccess(mailbox.connectionId, mailbox.resourceId, maxAccess);
+			setNotice(`Agent access for ${mailbox.address} set to ${maxAccess}.`);
+			listed.reload();
+		} catch (cause) {
+			setError(errorMessage(cause));
+		} finally {
+			setBusy(false);
+		}
+	}
 
 	async function submit(event: FormEvent) {
 		event.preventDefault();
@@ -72,12 +89,16 @@ export function MailPage() {
 				quotaBytes: Math.round(Math.max(0, Number(quotaMb) || 0) * 1_048_576),
 				quotaMessages: Math.max(0, Math.floor(Number(quotaMessages) || 0)),
 				overflow,
+				retentionDays: Math.max(0, Math.floor(Number(retentionDays) || 0)),
 			});
 			setAddress('');
 			setDisplayName('');
 			setQuotaMb('0');
 			setQuotaMessages('0');
-			setNotice('Mailbox added. Add a matching Cloudflare Email Routing rule that sends it to this Worker.');
+			setRetentionDays('0');
+			setNotice(
+				'Mailbox added. Set its Agent access below, then add a matching Cloudflare Email Routing rule that sends it to this Worker.',
+			);
 			listed.reload();
 		} catch (cause) {
 			setError(errorMessage(cause));
@@ -139,7 +160,18 @@ export function MailPage() {
 									</td>
 									<td className="muted">{quotaLabel(mailbox)}</td>
 									<td>
-										<strong className={mailbox.maxAccess === 'none' ? 'muted' : undefined}>{mailbox.maxAccess}</strong>
+										<select
+											value={mailbox.maxAccess}
+											disabled={busy || !mailbox.resourceId}
+											aria-label={`Agent access for ${mailbox.address}`}
+											onChange={(event) => void setAccess(mailbox, event.target.value as Access)}
+										>
+											{LEVELS.map((level) => (
+												<option key={level} value={level}>
+													{level}
+												</option>
+											))}
+										</select>
 									</td>
 									<td className="muted">{mailbox.lastReceivedAt ? formatDate(mailbox.lastReceivedAt) : 'never'}</td>
 								</tr>
@@ -180,6 +212,14 @@ export function MailPage() {
 							<option value="reject_new">Refuse new mail</option>
 						</select>
 					</Field>
+					<Field label="Retention (days)" hint="Stored for future use; trim and purge are the active controls.">
+						<input
+							type="number"
+							min="0"
+							value={retentionDays}
+							onChange={(event) => setRetentionDays(event.target.value)}
+						/>
+					</Field>
 				</div>
 				<div className="row" style={{ marginTop: '1rem' }}>
 					<button className="primary" type="submit" disabled={busy}>
@@ -219,8 +259,10 @@ export function MailboxPage() {
 	const [messagesLoading, setMessagesLoading] = useState(true);
 	const [messageError, setMessageError] = useState<string | null>(null);
 	const [unreadOnly, setUnreadOnly] = useState(false);
+	const [starredOnly, setStarredOnly] = useState(false);
 	const [attachmentsOnly, setAttachmentsOnly] = useState(false);
 	const [query, setQuery] = useState('');
+	const [purgeDays, setPurgeDays] = useState('30');
 
 	useEffect(() => {
 		if (!mailbox) return;
@@ -240,6 +282,7 @@ export function MailboxPage() {
 			.messages(address, {
 				limit: PAGE_SIZE,
 				unread: unreadOnly || undefined,
+				starred: starredOnly || undefined,
 				hasAttachments: attachmentsOnly || undefined,
 				q: query.trim() || undefined,
 			})
@@ -258,7 +301,7 @@ export function MailboxPage() {
 		return () => {
 			cancelled = true;
 		};
-	}, [address, reloadKey, unreadOnly, attachmentsOnly, query]);
+	}, [address, reloadKey, unreadOnly, starredOnly, attachmentsOnly, query]);
 
 	function bump() {
 		setReloadKey((value) => value + 1);
@@ -301,6 +344,7 @@ export function MailboxPage() {
 				limit: PAGE_SIZE,
 				cursor,
 				unread: unreadOnly || undefined,
+				starred: starredOnly || undefined,
 				hasAttachments: attachmentsOnly || undefined,
 				q: query.trim() || undefined,
 			});
@@ -325,6 +369,10 @@ export function MailboxPage() {
 			</>
 		);
 	}
+
+	const purgeDayCount = Number(purgeDays);
+	const purgeDaysValid =
+		purgeDays.trim() !== '' && Number.isInteger(purgeDayCount) && purgeDayCount >= 1 && purgeDayCount <= 36500;
 
 	return (
 		<>
@@ -472,6 +520,32 @@ export function MailboxPage() {
 					>
 						Trim to quota
 					</button>
+					<span className="row" style={{ gap: '0.4rem' }}>
+						<input
+							type="number"
+							min={1}
+							max={36500}
+							value={purgeDays}
+							onChange={(event) => setPurgeDays(event.target.value)}
+							aria-label="Purge messages older than this many days"
+							placeholder="Days"
+							style={{ width: '5.5rem' }}
+						/>
+						<button
+							type="button"
+							disabled={busy || !purgeDaysValid}
+							onClick={() => {
+								if (!purgeDaysValid) return;
+								if (!window.confirm(`Delete every message in ${mailbox.address} older than ${purgeDayCount} day(s)?`)) return;
+								void run(async () => {
+									const result = await api.mail.purge(mailbox.address, { olderThanDays: purgeDayCount });
+									return `Deleted ${result.deleted} message(s) older than ${purgeDayCount} day(s).`;
+								});
+							}}
+						>
+							Purge older
+						</button>
+					</span>
 					<button
 						type="button"
 						className="danger"
@@ -495,6 +569,9 @@ export function MailboxPage() {
 					<div className="row">
 						<label className="mail-filter">
 							<input type="checkbox" checked={unreadOnly} onChange={(event) => setUnreadOnly(event.target.checked)} /> unread
+						</label>
+						<label className="mail-filter">
+							<input type="checkbox" checked={starredOnly} onChange={(event) => setStarredOnly(event.target.checked)} /> starred
 						</label>
 						<label className="mail-filter">
 							<input

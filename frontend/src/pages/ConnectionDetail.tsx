@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
-import { Alert, Field, StatusPill, relativeTime, useAsync } from '../components';
+import { Alert, Field, StatusPill, authTypeLabel, relativeTime, useAsync } from '../components';
 import { api, configSummary, errorMessage, type Access, type Connection, type ProviderField } from '../lib/api';
 
 const LEVELS: Access[] = ['none', 'read', 'write'];
@@ -22,7 +22,10 @@ export function ConnectionDetail() {
 	const [editLabel, setEditLabel] = useState<string | null>(null);
 	const [editConfig, setEditConfig] = useState<Record<string, string> | null>(null);
 	const [editUsername, setEditUsername] = useState<string | null>(null);
+	const [editAuthType, setEditAuthType] = useState<string | null>(null);
 	const [editSecret, setEditSecret] = useState('');
+	const [manualName, setManualName] = useState('');
+	const [manualKind, setManualKind] = useState('calendar');
 
 	const loaded = useAsync(() => api.connections.get(id), [id, reloadKey]);
 	const meta = useAsync(() => api.meta(), []);
@@ -66,29 +69,88 @@ export function ConnectionDetail() {
 
 	const enabled = connection.resources.filter((resource) => resource.maxAccess !== 'none').length;
 	const mount = `/api/agent/${connection.provider}/${connection.id}/`;
+	const authOptions = providerInfo?.authTypes?.length ? providerInfo.authTypes : [connection.authType];
+	const authType = editAuthType ?? connection.authType;
+	const secretWord = authType === 'bearer' ? 'token' : credentials.secretLabel.toLowerCase();
 
-	// Mail has no upstream credential to test or rotate. Its connection exists so
-	// mailbox resources can be granted, and the Mail page owns everything else.
+	// Mail has no upstream credential to test or rotate. Its resources are the
+	// mailboxes, so this page sets each mailbox's ceiling and the Mail page owns
+	// quotas, messages and addressing.
 	if (connection.provider === 'mail') {
 		return (
 			<>
 				<Link to="/" className="muted">
 					← Connections
 				</Link>
-				<h1 style={{ marginTop: '0.5rem' }}>
-					{connection.label} <StatusPill status={connection.status} />
-				</h1>
-				<Alert kind="warn">
-					Mail is hosted by this Worker, so there are no upstream credentials to verify or rotate.
-				</Alert>
-				<div className="panel">
-					<p>
-						{enabled} of {connection.resources.length} mailbox(es) are enabled for agents. Mailboxes, quotas and per-mailbox access
-						live on the Mail page.
-					</p>
+				<div className="between" style={{ marginTop: '0.5rem' }}>
+					<div>
+						<h1>
+							{connection.label} <StatusPill status={connection.status} />
+						</h1>
+						<div className="muted">
+							Hosted by this Worker · {connection.resources.length} mailbox(es)
+						</div>
+					</div>
 					<Link to="/mail">
 						<button className="primary">Open Mail</button>
 					</Link>
+				</div>
+
+				<Alert>{error}</Alert>
+				<Alert kind="ok">{notice}</Alert>
+				<Alert kind="warn">
+					Mail is hosted by this Worker, so there are no upstream credentials to verify or rotate.
+				</Alert>
+
+				<div className="panel">
+					<h2>What agents may do</h2>
+					<p className="hint">
+						This is the ceiling for each mailbox. A key still needs its own grant, and cannot exceed this. Mailboxes, quotas and
+						messages live on the Mail page. {enabled} of {connection.resources.length} mailbox(es) are open to agents.
+					</p>
+
+					{connection.resources.length === 0 ? (
+						<p className="muted">
+							No mailboxes yet. <Link to="/mail">Add one on the Mail page</Link>.
+						</p>
+					) : (
+						<table>
+							<thead>
+								<tr>
+									<th>Mailbox</th>
+									<th>Access</th>
+								</tr>
+							</thead>
+							<tbody>
+								{connection.resources.map((resource) => (
+									<tr key={resource.id}>
+										<td>
+											<div>{resource.displayName ?? resource.resourceKey}</div>
+											<div className="muted mono">{resource.resourceKey}</div>
+										</td>
+										<td>
+											<select
+												value={resource.maxAccess}
+												disabled={busy}
+												aria-label={`Agent access for ${resource.displayName ?? resource.resourceKey}`}
+												onChange={(event) =>
+													void run(() =>
+														api.connections.setResourceAccess(connection.id, resource.id, event.target.value as Access),
+													)
+												}
+											>
+												{LEVELS.map((level) => (
+													<option key={level} value={level}>
+														{level}
+													</option>
+												))}
+											</select>
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					)}
 				</div>
 			</>
 		);
@@ -150,8 +212,16 @@ export function ConnectionDetail() {
 						Run discovery
 					</button>
 					<span className="muted">
-						Signed in as <code>{connection.username ?? connection.authType}</code> with {connection.secretHint} · updated{' '}
-						{relativeTime(connection.updatedAt)}
+						{connection.username ? (
+							<>
+								Signed in as <code>{connection.username}</code> ({connection.authType}) with {connection.secretHint}
+							</>
+						) : (
+							<>
+								Signed in with <code>{connection.authType}</code> · secret {connection.secretHint}
+							</>
+						)}{' '}
+						· updated {relativeTime(connection.updatedAt)}
 					</span>
 				</div>
 			</div>
@@ -181,7 +251,10 @@ export function ConnectionDetail() {
 							{connection.resources.map((resource) => (
 								<tr key={resource.id}>
 									<td>
-										<div>{resource.displayName ?? resource.resourceKey}</div>
+										<div>
+											{resource.displayName ?? resource.resourceKey}{' '}
+											{resource.source === 'manual' ? <span className="pill muted">manual</span> : null}
+										</div>
 										<div className="muted mono">{resource.resourceKey}</div>
 									</td>
 									<td className="muted">{resource.kind}</td>
@@ -221,20 +294,37 @@ export function ConnectionDetail() {
 					onSubmit={(event: FormEvent) => {
 						event.preventDefault();
 						if (!manualPath.trim()) return;
+						const displayName = manualName.trim();
 						void run(async () => {
-							await api.connections.addResource(connection.id, { resourceKey: manualPath });
+							await api.connections.addResource(connection.id, {
+								resourceKey: manualPath,
+								kind: manualKind,
+								...(displayName ? { displayName } : {}),
+							});
 							setManualPath('');
+							setManualName('');
 							return { message: 'Collection added. It starts with no access.' };
 						});
 					}}
 				>
-					<div style={{ flex: '1 1 20rem' }}>
+					<div style={{ flex: '2 1 16rem' }}>
 						<label>Add a collection by path</label>
 						<input
 							value={manualPath}
 							onChange={(event) => setManualPath(event.target.value)}
 							placeholder="calendars/alice/work"
 						/>
+					</div>
+					<div style={{ flex: '1 1 10rem' }}>
+						<label>Display name (optional)</label>
+						<input value={manualName} onChange={(event) => setManualName(event.target.value)} placeholder="Work" />
+					</div>
+					<div style={{ flex: '0 1 9rem' }}>
+						<label>Type</label>
+						<select value={manualKind} onChange={(event) => setManualKind(event.target.value)}>
+							<option value="calendar">calendar</option>
+							<option value="addressbook">addressbook</option>
+						</select>
 					</div>
 					<button type="submit" disabled={busy}>
 						Add
@@ -249,6 +339,7 @@ export function ConnectionDetail() {
 					onSubmit={(event: FormEvent) => {
 						event.preventDefault();							const payload: Record<string, unknown> = {};
 							if (editLabel !== null) payload.label = editLabel;
+							if (editAuthType !== null && editAuthType !== connection.authType) payload.authType = editAuthType;
 							if (editConfig !== null) {
 								// Send every declared field, not only the one that was edited. The
 								// server validates a config as a whole, so a partial object would
@@ -267,6 +358,7 @@ export function ConnectionDetail() {
 								setEditLabel(null);
 								setEditConfig(null);
 								setEditUsername(null);
+								setEditAuthType(null);
 								setEditSecret('');
 								return { message: 'Saved.' };
 							});
@@ -276,7 +368,18 @@ export function ConnectionDetail() {
 							<Field label="Label">
 								<input value={editLabel ?? connection.label} onChange={(event) => setEditLabel(event.target.value)} />
 							</Field>
-							{credentials.usernameRequired || connection.username ? (
+							{authOptions.length > 1 ? (
+								<Field label="Authentication" hint="Changing this re-verifies the connection.">
+									<select value={authType} onChange={(event) => setEditAuthType(event.target.value)}>
+										{authOptions.map((type) => (
+											<option key={type} value={type}>
+												{authTypeLabel(type)}
+											</option>
+										))}
+									</select>
+								</Field>
+							) : null}
+							{(credentials.usernameRequired && authType !== 'bearer') || connection.username ? (
 								<Field label={credentials.usernameLabel}>
 									<input
 										value={editUsername ?? connection.username ?? ''}
@@ -297,7 +400,7 @@ export function ConnectionDetail() {
 							</div>
 						))}
 						<div style={{ height: '0.75rem' }} />
-						<Field label={`New ${credentials.secretLabel.toLowerCase()}`} hint="Leave blank to keep the stored password.">
+						<Field label={`New ${secretWord}`} hint={`Leave blank to keep the stored ${secretWord}.`}>
 							<input type="password" value={editSecret} onChange={(event) => setEditSecret(event.target.value)} />
 						</Field>
 					<div className="row" style={{ marginTop: '1rem' }}>

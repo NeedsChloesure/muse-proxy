@@ -56,8 +56,8 @@ connectionRoutes.post('/', async (c) => {
 	}
 
 	const config = provider.validateConfig(body.config);
-	const credentials = readCredentials(provider, body);
 	const authType = validateAuthType(provider, body.authType, provider.defaultAuthType);
+	const credentials = readCredentials(provider, body, authType);
 
 	// Enforce the provider's dial policy (SSRF, TLS) before anything is stored.
 	provider.verifyConfig(config, c.env);
@@ -354,10 +354,12 @@ function validateAuthType(provider: ServiceProvider, value: unknown, fallback: s
  * Read the credential pair from a create request. The provider declares whether
  * it needs a username, so a token-only provider is not forced to invent one.
  */
-function readCredentials(provider: ServiceProvider, body: Record<string, unknown>): ProviderCredentials {
+function readCredentials(provider: ServiceProvider, body: Record<string, unknown>, authType: string): ProviderCredentials {
 	if (provider.requiresCredentials === false) return { username: null, secret: '' };
 	const username = optionalString(body, 'username', { max: 200 }) ?? null;
-	if (provider.credentials.usernameRequired && !username) {
+	// A bearer token carries no username, so the provider's usual requirement
+	// does not apply when the connection authenticates with one.
+	if (provider.credentials.usernameRequired && authType !== 'bearer' && !username) {
 		throw new HttpError(400, 'invalid_request', `'username' is required for ${provider.displayName}.`, { field: 'username' });
 	}
 	const secret = requiredString(body, 'secret', { min: 1, max: 500, trim: false });

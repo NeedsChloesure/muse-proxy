@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 
 import { api, errorMessage, type Access, type Connection, type Grant } from './lib/api';
 import { effectiveAccess, setAllCollections, setCollectionLevel, wildcardIn } from './lib/grants';
@@ -30,6 +31,13 @@ export function StatusPill({ status }: { status: string }) {
 	if (status === 'ok') return null;
 	const kind = status === 'error' ? 'bad' : 'warn';
 	return <span className={`pill ${kind}`}>{status}</span>;
+}
+
+export function authTypeLabel(type: string): string {
+	if (type === 'basic') return 'Basic (username and password)';
+	if (type === 'digest') return 'Digest (username and password)';
+	if (type === 'bearer') return 'Bearer token';
+	return type;
 }
 
 export function relativeTime(timestamp: number): string {
@@ -123,7 +131,18 @@ export function ScopeMatrix({
 											</td>
 											<td>
 												{resource.maxAccess === 'none' ? (
-													<span className="muted">not enabled on the connection</span>
+													<span className="muted">
+														not enabled on the connection.{' '}
+														<Link
+															to={
+																connection.provider === 'mail'
+																	? `/mail/mailboxes/${encodeURIComponent(resource.resourceKey)}`
+																	: `/connections/${connection.id}`
+															}
+														>
+															{connection.provider === 'mail' ? 'Set access on the mailbox' : 'Enable it on the connection'}
+														</Link>
+													</span>
 												) : (
 													<LevelPicker
 														name={`resource-${resource.id}`}

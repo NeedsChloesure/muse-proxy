@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Alert, Field, useAsync } from '../components';
 import { api, errorMessage, type Account } from '../lib/api';
 
-export function SettingsPage({ account }: { account: Account }) {
+export function SettingsPage({ account, onSignOut }: { account: Account; onSignOut: () => void }) {
 	const [current, setCurrent] = useState('');
 	const [next, setNext] = useState('');
 	const [error, setError] = useState<string | null>(null);
@@ -12,11 +12,18 @@ export function SettingsPage({ account }: { account: Account }) {
 
 	return (
 		<>
-			<h1>Settings</h1>
-			<p className="lead">
-				Signed in as <code>{account.username}</code>
-				{account.isAdmin ? ' (administrator)' : ''}.
-			</p>
+			<div className="between">
+				<div className="page-head">
+					<h1>Settings</h1>
+					<p className="lead">
+						Signed in as <code>{account.username}</code>
+						{account.isAdmin ? ' (administrator)' : ''}.
+					</p>
+				</div>
+				<button type="button" onClick={onSignOut}>
+					Sign out
+				</button>
+			</div>
 
 			<Alert>{error}</Alert>
 			<Alert kind="ok">{notice}</Alert>
@@ -106,6 +113,7 @@ function AccountsPanel() {
 					<tr>
 						<th>Username</th>
 						<th>Role</th>
+						<th>Connections</th>
 						<th>Status</th>
 						<th />
 					</tr>
@@ -132,6 +140,7 @@ function AccountsPanel() {
 									{entry.isAdmin ? 'admin' : 'member'}
 								</button>
 							</td>
+							<td className="muted">{entry.connectionCount ?? 0}</td>
 							<td>
 								{entry.disabledAt ? <span className="pill bad">disabled</span> : null}
 							</td>

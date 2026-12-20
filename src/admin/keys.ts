@@ -90,12 +90,14 @@ keyRoutes.patch('/:id', async (c) => {
 	const body = await readJson(c.req.raw);
 
 	const name = optionalString(body, 'name', { max: 80 });
-	const expiresInDays = optionalInt(body, 'expiresInDays', { min: 1, max: 3650 });
+	// `null` removes the expiry; a number resets it to that many days from now.
+	const expiresInDays =
+		body.expiresInDays === null ? null : optionalInt(body, 'expiresInDays', { min: 1, max: 3650 });
 
 	if (name !== undefined) await repo.updateApiKey(c.env.DB, key.id, { name });
 	if (expiresInDays !== undefined) {
 		await repo.updateApiKey(c.env.DB, key.id, {
-			expiresAt: Date.now() + expiresInDays * 86_400_000,
+			expiresAt: expiresInDays === null ? null : Date.now() + expiresInDays * 86_400_000,
 		});
 	}
 

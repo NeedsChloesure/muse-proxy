@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 
-import { Alert, Field, useAsync } from '../components';
+import { Alert, Field, authTypeLabel, useAsync } from '../components';
 import { api, errorMessage, type Connection, type ProviderField, type TestResult } from '../lib/api';
 
 interface Outcome {
@@ -25,6 +25,7 @@ export function ConnectionNew() {
 	const [provider, setProvider] = useState('');
 	const [label, setLabel] = useState('');
 	const [values, setValues] = useState<Record<string, string>>({});
+	const [authType, setAuthType] = useState('');
 	const [username, setUsername] = useState('');
 	const [secret, setSecret] = useState('');
 	const [busy, setBusy] = useState(false);
@@ -32,6 +33,8 @@ export function ConnectionNew() {
 	const [outcome, setOutcome] = useState<Outcome | null>(null);
 
 	const selected = providers.find((entry) => entry.type === provider);
+	const authOptions = selected ? (selected.authTypes?.length ? selected.authTypes : [selected.defaultAuthType]) : [];
+	const effectiveAuthType = authType || selected?.defaultAuthType || 'basic';
 
 	// Select the first service once metadata arrives.
 	useEffect(() => {
@@ -44,6 +47,7 @@ export function ConnectionNew() {
 	useEffect(() => {
 		if (!selected) return;
 		setValues(Object.fromEntries(selected.fields.map((field) => [field.name, field.default ?? ''])));
+		setAuthType(selected.defaultAuthType);
 	}, [selectedType]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	async function submit(event: FormEvent) {
@@ -57,7 +61,8 @@ export function ConnectionNew() {
 					provider,
 					label,
 					config,
-					...(username ? { username } : {}),
+					authType: effectiveAuthType,
+					...(selected?.credentials.usernameRequired && effectiveAuthType !== 'bearer' && username ? { username } : {}),
 					secret,
 				}),
 			);
@@ -115,7 +120,14 @@ export function ConnectionNew() {
 
 			<form className="panel" onSubmit={submit}>
 				<div className="grid">
-					<Field label="Service">
+					<Field
+						label="Service"
+						hint={
+							<>
+								Inbound email is hosted by this Worker. <Link to="/mail">Manage mailboxes on the Mail page</Link>.
+							</>
+						}
+					>
 						<select value={provider} onChange={(event) => setProvider(event.target.value)}>
 							{providers.length === 0 ? <option value="">Loading…</option> : null}
 							{providers.map((entry) => (
@@ -147,13 +159,31 @@ export function ConnectionNew() {
 						<div style={{ height: '0.75rem' }} />
 
 						<div className="grid">
-							{selected.credentials.usernameRequired ? (
+							{authOptions.length > 1 ? (
+								<Field label="Authentication">
+									<select value={effectiveAuthType} onChange={(event) => setAuthType(event.target.value)}>
+										{authOptions.map((type) => (
+											<option key={type} value={type}>
+												{authTypeLabel(type)}
+											</option>
+										))}
+									</select>
+								</Field>
+							) : null}
+							{selected.credentials.usernameRequired && effectiveAuthType !== 'bearer' ? (
 								<Field label={selected.credentials.usernameLabel}>
 									<input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" required />
 								</Field>
 							) : null}
 
-							<Field label={selected.credentials.secretLabel} hint={selected.credentials.help}>
+							<Field
+								label={effectiveAuthType === 'bearer' ? 'Token' : selected.credentials.secretLabel}
+								hint={
+									effectiveAuthType === 'bearer'
+										? 'Sent as an Authorization: Bearer header.'
+										: selected.credentials.help
+								}
+							>
 								<input
 									type="password"
 									value={secret}

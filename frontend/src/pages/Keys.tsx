@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { Alert, Field, ScopeMatrix, TokenReveal, relativeTime, useAsync } from '../components';
-import { api, errorMessage, type Connection, type Grant } from '../lib/api';
+import { api, errorMessage, type ApiKeySummary, type Connection, type Grant } from '../lib/api';
 import { summarizeGrants } from '../lib/grants';
 import { usageDisplay } from '../lib/keyActivity';
 
@@ -73,11 +73,18 @@ export function KeysPage() {
 
 	return (
 		<>
-			<h1>API keys</h1>
-			<p className="lead">
-				Each key is a separate identity for one agent. Grant the least it needs: a read-only key for the assistant that only
-				reads your calendar, a write key for the one that books things.
-			</p>
+			<div className="between">
+				<div className="page-head">
+					<h1>API keys</h1>
+					<p className="lead">
+						Each key is a separate identity for one agent. Grant the least it needs: a read-only key for the assistant that only
+						reads your calendar, a write key for the one that books things.
+					</p>
+				</div>
+				<Link to="/oauth" className="btn secondary">
+					OAuth apps
+				</Link>
+			</div>
 
 			<Alert>{error}</Alert>
 
@@ -208,7 +215,7 @@ export function KeyDetailPage() {
 		);
 	}
 
-	async function run(action: () => Promise<unknown>) {
+	async function run(action: () => Promise<unknown>): Promise<boolean> {
 		setBusy(true);
 		setError(null);
 		setNotice(null);
@@ -219,8 +226,10 @@ export function KeyDetailPage() {
 				if (typeof message === 'string') setNotice(message);
 			}
 			setReloadKey((value) => value + 1);
+			return true;
 		} catch (cause) {
 			setError(errorMessage(cause));
+			return false;
 		} finally {
 			setBusy(false);
 		}
@@ -231,7 +240,9 @@ export function KeyDetailPage() {
 			<Link to="/keys" className="muted">
 				← API keys
 			</Link>
-			<h1 style={{ marginTop: '0.5rem' }}>{key.name}</h1>
+			<h1 style={{ marginTop: '0.5rem' }}>
+				{key.name} {!key.active ? <span className="pill bad">expired</span> : null}
+			</h1>
 			<p className="lead mono">{key.prefix}…</p>
 
 			<Alert>{error}</Alert>
@@ -261,6 +272,8 @@ export function KeyDetailPage() {
 				</div>
 			</div>
 
+			<KeySettings apiKey={key} busy={busy} run={run} />
+
 			<div className="panel">
 				<h2>Grants</h2>
 				<p className="hint">
@@ -289,6 +302,109 @@ export function KeyDetailPage() {
 				</div>
 			</div>
 		</>
+	);
+}
+
+function KeySettings({
+	apiKey,
+	busy,
+	run,
+}: {
+	apiKey: ApiKeySummary;
+	busy: boolean;
+	run: (action: () => Promise<unknown>) => Promise<boolean>;
+}) {
+	const [name, setName] = useState(apiKey.name);
+	const [days, setDays] = useState('');
+
+	useEffect(() => {
+		setName(apiKey.name);
+	}, [apiKey.name]);
+
+	const trimmed = name.trim();
+	const nameChanged = trimmed.length > 0 && trimmed !== apiKey.name;
+	const dayCount = Number(days);
+	const daysValid = days.trim() !== '' && Number.isInteger(dayCount) && dayCount >= 1 && dayCount <= 3650;
+
+	return (
+		<div className="panel">
+			<h2>Key settings</h2>
+			<form
+				onSubmit={(event) => {
+					event.preventDefault();
+					if (!nameChanged) return;
+					void run(async () => {
+						await api.keys.update(apiKey.id, { name: trimmed });
+						return { message: 'Key name saved.' };
+					});
+				}}
+			>
+				<div className="row" style={{ alignItems: 'flex-end' }}>
+					<div style={{ flex: '1 1 18rem' }}>
+						<Field label="Name" hint="For your own reference, so you know which agent holds it.">
+							<input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required />
+						</Field>
+					</div>
+					<button type="submit" disabled={busy || !nameChanged}>
+						Save name
+					</button>
+				</div>
+			</form>
+
+			<form
+				style={{ marginTop: '1rem' }}
+				onSubmit={(event) => {
+					event.preventDefault();
+					if (!daysValid) return;
+					void run(async () => {
+						await api.keys.update(apiKey.id, { expiresInDays: dayCount });
+						return { message: `Key now expires in ${dayCount} day(s).` };
+					}).then((ok) => {
+						if (ok) setDays('');
+					});
+				}}
+			>
+				<div className="row" style={{ alignItems: 'flex-end' }}>
+					<div>
+						<label htmlFor="key-expiry-days">Expiry</label>
+						<div className="hint" style={{ marginBottom: '0.4rem' }}>
+							{apiKey.expiresAt
+								? `Expires ${new Date(apiKey.expiresAt).toLocaleString()}${apiKey.active ? '.' : ' (already expired).'}`
+								: 'No expiry: the key stays valid until you delete it.'}
+						</div>
+						<input
+							id="key-expiry-days"
+							type="number"
+							min={1}
+							max={3650}
+							value={days}
+							onChange={(event) => setDays(event.target.value)}
+							placeholder="Days from now"
+							style={{ width: '12rem' }}
+						/>
+					</div>
+					<button type="submit" disabled={busy || !daysValid}>
+						Set expiry
+					</button>
+					{apiKey.expiresAt !== null ? (
+						<button
+							type="button"
+							disabled={busy}
+							onClick={() => {
+								if (!window.confirm('Remove this key’s expiry? It will stay valid until you delete it.')) return;
+								void run(async () => {
+									await api.keys.update(apiKey.id, { expiresInDays: null });
+									return { message: 'Expiry removed.' };
+								});
+							}}
+						>
+							Remove expiry
+						</button>
+					) : null}
+				</div>
+				<p className="hint">A new expiry counts from now, not from the old expiry date.</p>
+			</form>
+		</div>
 	);
 }
 

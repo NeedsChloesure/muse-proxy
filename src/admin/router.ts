@@ -190,6 +190,7 @@ adminRoutes.get('/meta', async (c) => {
 				displayName: provider.displayName,
 				summary: provider.summary,
 				defaultAuthType: provider.defaultAuthType,
+				authTypes: [...provider.authTypes],
 				docsUrl: provider.docsPath,
 				fields: provider.fields,
 				credentials: provider.credentials,

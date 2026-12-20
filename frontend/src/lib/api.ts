@@ -82,6 +82,7 @@ export interface ProviderInfo {
 	displayName: string;
 	summary: string;
 	defaultAuthType: string;
+	authTypes: string[];
 	docsUrl: string;
 	fields: ProviderField[];
 	credentials: ProviderCredentials;
@@ -298,6 +299,7 @@ export const api = {
 			provider: string;
 			label: string;
 			config: Record<string, unknown>;
+			authType?: string;
 			username?: string;
 			secret: string;
 		}) => request<{ connection: Connection | null; test: TestResult; warnings: string[] }>('POST', '/api/admin/connections', input),
@@ -319,8 +321,8 @@ export const api = {
 		get: (id: string) => request<{ key: ApiKeySummary; grants: Grant[] }>('GET', `/api/admin/keys/${id}`),
 		create: (input: { name: string; expiresInDays?: number; grants: Grant[] }) =>
 			request<{ key: ApiKeySummary; grants: Grant[]; token: string }>('POST', '/api/admin/keys', input),
-		update: (id: string, input: { name?: string; expiresInDays?: number }) =>
-			request<{ key: ApiKeySummary }>('PATCH', `/api/admin/keys/${id}`, input),
+		update: (id: string, input: { name?: string; expiresInDays?: number | null }) =>
+			request<{ key: ApiKeySummary; grants: Grant[] }>('PATCH', `/api/admin/keys/${id}`, input),
 		/** Permanently removes the key, its grants, and any notices it has not read. */
 		remove: (id: string) => request<{ deleted: string }>('DELETE', `/api/admin/keys/${id}`),
 		setGrants: (id: string, grants: Grant[]) => request<{ grants: Grant[] }>('PUT', `/api/admin/keys/${id}/grants`, { grants }),
