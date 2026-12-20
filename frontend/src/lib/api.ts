@@ -155,6 +155,21 @@ export interface TestResult {
 	error?: string;
 }
 
+export interface OAuthGrant {
+	clientId: string;
+	clientName: string;
+	keyId: string;
+	keyName: string;
+	keyPrefix: string;
+	resource: string;
+	scope: string;
+	createdAt: number;
+	expiresAt: number;
+	tokenCount: number;
+	accessTokens: number;
+	refreshTokens: number;
+}
+
 // -- mail --------------------------------------------------------------------
 
 export type MailOverflow = 'trim_oldest' | 'reject_new';
@@ -309,6 +324,12 @@ export const api = {
 		/** Permanently removes the key, its grants, and any notices it has not read. */
 		remove: (id: string) => request<{ deleted: string }>('DELETE', `/api/admin/keys/${id}`),
 		setGrants: (id: string, grants: Grant[]) => request<{ grants: Grant[] }>('PUT', `/api/admin/keys/${id}/grants`, { grants }),
+	},
+
+	oauth: {
+		list: () => request<{ grants: OAuthGrant[] }>('GET', '/api/admin/oauth'),
+		revoke: (input: { clientId: string; keyId: string; resource: string; scope: string }) =>
+			request<{ revoked: number }>('DELETE', '/api/admin/oauth/grants', input),
 	},
 
 	mail: {

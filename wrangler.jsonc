@@ -35,7 +35,9 @@
 		"run_worker_first": [
 			"/",
 			"/api",
-			"/api/*"
+			"/api/*",
+			"/oauth/*",
+			"/.well-known/*"
 		]
 	},
 	/**
@@ -85,6 +87,8 @@
 		"ALLOW_INSECURE_HTTP": "false",
 		/** Optional comma-separated origins allowed to call /api/agent from a browser. Empty disables CORS entirely. */
 		"AGENT_CORS_ORIGIN": "",
+		/** Comma-separated custom OAuth redirect schemes to accept (e.g. "cursor,vscode"). HTTPS, loopback HTTP and reverse-DNS schemes are always allowed. */
+		"OAUTH_CUSTOM_SCHEMES": "",
 		/**
 		 * Default domain for bare mailbox names. Migrated addresses may still use
 		 * the Maildrop domain: Cloudflare Email Routing targets the Worker, not a

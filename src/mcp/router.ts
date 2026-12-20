@@ -64,9 +64,10 @@ export async function handleMcpRequest(
 	} catch (error) {
 		const response = toErrorResponse(error);
 		// 401 is the transport's own answer, and a client needs the challenge to
-		// know which scheme to present.
+		// know which scheme to present — including where to find the OAuth
+		// protected-resource metadata.
 		const challenged =
-			error instanceof HttpError && error.status === 401 ? withBearerChallenge(response) : response;
+			error instanceof HttpError && error.status === 401 ? withBearerChallenge(response, request) : response;
 		return corsOrigin ? applyCors(challenged, corsOrigin) : challenged;
 	}
 }
@@ -153,9 +154,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 	return jsonRpcHttp(status, batch ? responses : responses[0], version);
 }
 
-function withBearerChallenge(response: Response): Response {
+function withBearerChallenge(response: Response, request: Request): Response {
 	const headers = new Headers(response.headers);
-	headers.set('www-authenticate', 'Bearer realm="muse-proxy"');
+	const origin = new URL(request.url).origin;
+	headers.set(
+		'www-authenticate',
+		`Bearer realm="muse-proxy", resource_metadata="${origin}/.well-known/oauth-protected-resource", scope="mcp"`,
+	);
 	return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 

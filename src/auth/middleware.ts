@@ -11,10 +11,17 @@
 import type { Context, MiddlewareHandler } from 'hono';
 
 import { configFrom } from '../config';
-import { getApiKeyIdentityByTokenHash, getSessionIdentityByTokenHash } from '../db/repo';
+import {
+	createSession,
+	getAccountById,
+	getApiKey,
+	getApiKeyIdentityByTokenHash,
+	getOAuthToken,
+	getSessionIdentityByTokenHash,
+} from '../db/repo';
 import { HttpError, json, problem } from '../lib/http';
-import { parseCookies, SESSION_COOKIE } from '../lib/session';
-import { sha256Hex } from '../lib/crypto';
+import { parseCookies, sessionCookieHeader, SESSION_COOKIE } from '../lib/session';
+import { randomToken, sha256Hex } from '../lib/crypto';
 import type { AgentIdentity, ApiKey, SessionIdentity } from '../types';
 
 export interface AppBindings {
@@ -38,6 +45,38 @@ export function isKeyUsable(key: ApiKey, now: number): boolean {
 	// Revocation deletes the row outright, so expiry is the only way a stored
 	// key stops being usable.
 	return key.expiresAt === null || key.expiresAt > now;
+}
+
+/** Resolve a session cookie without throwing; null means the browser must sign in. */
+export async function resolveSessionIdentity(env: Env, request: Request): Promise<SessionIdentity | null> {
+	const token = parseCookies(request.headers.get('cookie') ?? null)[SESSION_COOKIE];
+	if (!token) return null;
+
+	const identity = await getSessionIdentityByTokenHash(env.DB, await sha256Hex(token));
+	if (!identity) return null;
+
+	const { session, account } = identity;
+	if (session.expiresAt <= Date.now()) return null;
+	if (!account || account.disabledAt !== null) return null;
+	return { account, session };
+}
+
+/** Mint a session for an account and return the Set-Cookie value. */
+export async function createSessionCookie(env: Env, accountId: string, userAgent: string | null): Promise<string> {
+	const config = configFrom(env);
+	const token = randomToken(32);
+	const now = Date.now();
+	const maxAge = config.sessionTtlDays * 86_400;
+
+	await createSession(env.DB, {
+		id: crypto.randomUUID(),
+		tokenHash: await sha256Hex(token),
+		accountId,
+		createdAt: now,
+		expiresAt: now + maxAge * 1000,
+		userAgent,
+	});
+	return sessionCookieHeader(token, maxAge);
 }
 
 export const requireSession: MiddlewareHandler<AppBindings> = async (c, next) => {
@@ -66,8 +105,14 @@ export const requireAdmin: MiddlewareHandler<AppBindings> = async (c, next) => {
 };
 
 /**
- * Resolve a Bearer key. Used wherever an agent request needs identity but the
- * provider handles the request itself (the catalog, the notices endpoints).
+ * Resolve a Bearer credential. Used wherever an agent request needs identity
+ * but the provider handles the request itself (the catalog, the notices
+ * endpoints).
+ *
+ * Both muse_ API keys and OAuth access tokens are accepted. An OAuth token
+ * resolves to the API key the user chose when they consented, so it inherits
+ * that key's grants, notices and expiry with no second permission model; its
+ * audience is checked against the request origin.
  */
 export async function resolveAgentIdentity(env: Env, request: Request): Promise<AgentIdentity> {
 	const token = bearerToken(request);
@@ -75,19 +120,42 @@ export async function resolveAgentIdentity(env: Env, request: Request): Promise<
 		throw new HttpError(401, 'unauthenticated', 'Provide an API key as `Authorization: Bearer muse_...`.');
 	}
 
-	const identity = await getApiKeyIdentityByTokenHash(env.DB, await sha256Hex(token));
+	const tokenHash = await sha256Hex(token);
+	const now = Date.now();
+	const identity = await getApiKeyIdentityByTokenHash(env.DB, tokenHash);
+	if (identity && isKeyUsable(identity.key, now)) {
+		const { key, account } = identity;
+		if (!account || account.disabledAt !== null) {
+			throw new HttpError(403, 'account_disabled', 'The account owning this key is disabled.');
+		}
+		return { key, account };
+	}
+
+	// Not an API key: try an OAuth access token. Refresh tokens are never accepted
+	// as bearer credentials.
+	const oauth = await getOAuthToken(env.DB, tokenHash);
+	if (oauth && oauth.tokenType === 'access' && oauth.expiresAt > now) {
+		const [key, account] = await Promise.all([
+			getApiKey(env.DB, oauth.keyId),
+			getAccountById(env.DB, oauth.accountId),
+		]);
+		const requestOrigin = new URL(request.url).origin;
+		const tokenOrigin = new URL(oauth.resource).origin;
+		if (
+			key &&
+			account &&
+			key.accountId === oauth.accountId &&
+			isKeyUsable(key, now) &&
+			account.disabledAt === null &&
+			tokenOrigin === requestOrigin
+		) {
+			return { key, account };
+		}
+	}
+
 	// One generic error: distinguishing "no such key" from "expired key" would
 	// help an attacker enumerate tokens.
-	if (!identity || !isKeyUsable(identity.key, Date.now())) {
-		throw new HttpError(401, 'invalid_key', 'That API key is not valid.');
-	}
-
-	const { key, account } = identity;
-	if (!account || account.disabledAt !== null) {
-		throw new HttpError(403, 'account_disabled', 'The account owning this key is disabled.');
-	}
-
-	return { key, account };
+	throw new HttpError(401, 'invalid_key', 'That API key is not valid.');
 }
 
 export const requireAgentKey: MiddlewareHandler<AppBindings> = async (c, next) => {

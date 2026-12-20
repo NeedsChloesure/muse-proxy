@@ -21,16 +21,14 @@ export function Dashboard() {
 	return (
 		<>
 			<div className="between">
-				<div>
-					<h1>Connections</h1>
-					<p className="lead">
-						Services you have connected. Nothing is reachable by an agent until you both enable a resource here and grant it to a key.
-					</p>
-				</div>
+				<h1>Connections</h1>
 				<Link to="/connections/new">
 					<button className="primary">Add connection</button>
 				</Link>
 			</div>
+			<p className="lead">
+				Services you have connected. Nothing is reachable by an agent until you both enable a resource here and grant it to a key.
+			</p>
 
 			<Alert>{connections.error ?? keys.error}</Alert>
 

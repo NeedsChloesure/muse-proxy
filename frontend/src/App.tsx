@@ -9,6 +9,7 @@ import { Dashboard } from './pages/Dashboard';
 import { KeyDetailPage, KeysPage } from './pages/Keys';
 import { MailboxPage, MailPage, MessagePage } from './pages/Mail';
 import { SettingsPage } from './pages/Misc';
+import { OAuthPage } from './pages/OAuth';
 
 export function App() {
 	const [phase, setPhase] = useState<'loading' | 'anon' | 'ready'>('loading');
@@ -75,6 +76,9 @@ function Shell({ account, onSignOut }: { account: Account; onSignOut: () => void
 				<NavLink to="/keys" className="navlink">
 					API keys
 				</NavLink>
+				<NavLink to="/oauth" className="navlink">
+					OAuth apps
+				</NavLink>
 				<NavLink to="/settings" className="navlink">
 					Settings
 				</NavLink>
@@ -105,6 +109,7 @@ function Shell({ account, onSignOut }: { account: Account; onSignOut: () => void
 					<Route path="/mail/messages/:id" element={<MessagePage />} />
 					<Route path="/keys" element={<KeysPage />} />
 					<Route path="/keys/:id" element={<KeyDetailPage />} />
+					<Route path="/oauth" element={<OAuthPage />} />
 					<Route path="/settings" element={<SettingsPage account={account} />} />
 					<Route path="*" element={<p className="muted">Page not found.</p>} />
 				</Routes>

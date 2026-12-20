@@ -37,6 +37,7 @@ export default defineWorkersConfig({
 						ALLOW_PRIVATE_NETWORKS: 'false',
 						ALLOW_INSECURE_HTTP: 'false',
 						AGENT_CORS_ORIGIN: '',
+						OAUTH_CUSTOM_SCHEMES: 'cursor',
 						DEFAULT_DOMAIN: 'mail.test',
 						MAX_MESSAGE_BYTES: '10485760',
 						INLINE_ATTACHMENT_MAX: '4194304',

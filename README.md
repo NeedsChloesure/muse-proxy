@@ -133,6 +133,15 @@ curl -sS https://<this-host>/api/mcp \
 A legacy client sends `initialize` instead and omits the mirrored headers; both eras get the same tools and the
 same refusals.
 
+MCP clients that support OAuth can log in instead of pasting a key. The Worker is an OAuth 2.1 authorization
+server: protected-resource metadata lives at `/.well-known/oauth-protected-resource`, authorization-server
+metadata at `/.well-known/oauth-authorization-server`, dynamic client registration at `POST /oauth/register`
+(public PKCE-only clients and confidential clients with a client secret), and the endpoints are `/oauth/authorize`,
+`/oauth/token` (authorization code + S256 PKCE, rotating refresh tokens) and `/oauth/revoke`. A `401` from
+`/api/mcp` carries the `resource_metadata` URL. During consent the user signs in and chooses one of their
+existing API keys; the OAuth token resolves to that key and inherits its grants, so scopes, ceilings and
+revocation stay unchanged. Delete the key (or revoke the token) to disconnect the client.
+
 ## Using it with an agent/Muse
 
 Self-configuration should work, tell your agent to fetch the home page, and any agent should recognize and attempt configuration. This behavior is tested and works for at least one supported service, CalDAV. 
@@ -174,6 +183,10 @@ Agents send the apikeys as `Authorization: Bearer muse_...`. Machine-readable do
   budgets per message. `raw_available` is false when the source was not kept.
 - **`RETENTION_DAYS`** — stored for future use. `trim` and `purge` are the active
   cleanup controls; no cron runs.
+- **`OAUTH_CUSTOM_SCHEMES`** — comma-separated custom URI schemes accepted as
+  OAuth redirect targets (for example `cursor,vscode`). HTTPS and loopback HTTP
+  redirects always work, as do reverse-DNS private-use schemes such as
+  `com.example.app:/callback`; all other schemes are refused.
 - **`CREDENTIAL_ENCRYPTION_KEY`** — AES-GCM key for credentials at rest. Losing
   it means re-entering every stored credential.
 

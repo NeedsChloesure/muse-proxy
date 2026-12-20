@@ -31,6 +31,13 @@ service is that you never see it.
 Send `Authorization: Bearer muse_...`. Keys are shown to the human exactly once
 and stored hashed. Never in a query string: it leaks into logs.
 
+MCP clients can also use OAuth 2.1: `/.well-known/oauth-protected-resource` and
+`/.well-known/oauth-authorization-server` describe the endpoints, dynamic client
+registration is at `POST /oauth/register`, and the flow uses authorization code
+with PKCE S256 at `/oauth/authorize` and `/oauth/token`. The user chooses an
+existing API key at consent, so an OAuth access token has exactly that key's
+grants and can be revoked by deleting the key or calling `POST /oauth/revoke`.
+
 ## How permission works
 
 Two independent layers must both allow a request:
@@ -60,8 +67,8 @@ MCP endpoint also echoes the negotiated `MCP-Protocol-Version`.
 
 ## MCP
 
-`POST /api/mcp` is an MCP endpoint authenticated with the same
-`Authorization: Bearer muse_...`. It is stateless: there is no `Mcp-Session-Id`,
+`POST /api/mcp` is an MCP endpoint authenticated with `Authorization: Bearer muse_...`
+or an OAuth access token. It is stateless: there is no `Mcp-Session-Id`,
 `GET` and `DELETE` return `405`, and each request gets one JSON response.
 
 Modern clients (`2026-07-28`) send `MCP-Protocol-Version`, `Mcp-Method`, and on a

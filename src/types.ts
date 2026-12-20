@@ -126,6 +126,55 @@ export interface DiscoveredResource {
 	meta?: Record<string, unknown>;
 }
 
+export interface OAuthClient {
+	id: string;
+	name: string;
+	redirectUris: string[];
+	/** client_secret_basic | client_secret_post | none */
+	tokenEndpointAuthMethod: string;
+	/** SHA-256 of the client secret; null for public clients. */
+	clientSecretHash: string | null;
+	createdAt: number;
+}
+
+export interface OAuthCode {
+	codeHash: string;
+	clientId: string;
+	accountId: string;
+	keyId: string;
+	redirectUri: string;
+	codeChallenge: string;
+	resource: string;
+	scope: string;
+	expiresAt: number;
+	createdAt: number;
+}
+
+export interface OAuthTransaction {
+	idHash: string;
+	clientId: string;
+	accountId: string | null;
+	redirectUri: string;
+	state: string | null;
+	codeChallenge: string;
+	resource: string;
+	scope: string;
+	expiresAt: number;
+	createdAt: number;
+}
+
+export interface OAuthToken {
+	tokenHash: string;
+	tokenType: 'access' | 'refresh';
+	clientId: string;
+	accountId: string;
+	keyId: string;
+	resource: string;
+	scope: string;
+	createdAt: number;
+	expiresAt: number;
+}
+
 /** Resolved identity for an agent request. */
 export interface AgentIdentity {
 	key: ApiKey;

@@ -13,6 +13,10 @@ import type {
 	Connection,
 	ConnectionResource,
 	NoticeSeverity,
+	OAuthClient,
+	OAuthCode,
+	OAuthToken,
+	OAuthTransaction,
 	Session,
 } from '../types';
 
@@ -31,10 +35,11 @@ async function all<T>(db: D1Database, sql: string, params: Param[] = []): Promis
 	return result.results ?? [];
 }
 
-async function run(db: D1Database, sql: string, params: Param[] = []): Promise<void> {
+async function run(db: D1Database, sql: string, params: Param[] = []): Promise<number> {
 	const statement = db.prepare(sql);
 	const bound = params.length > 0 ? statement.bind(...params) : statement;
-	await bound.run();
+	const result = await bound.run();
+	return result.meta.changes ?? 0;
 }
 
 // -- accounts ----------------------------------------------------------------
@@ -772,6 +777,379 @@ export async function deleteAgentNotices(db: D1Database, keyId: string, ids: str
 	if (ids.length === 0) return;
 	const placeholders = ids.map(() => '?').join(', ');
 	await run(db, `DELETE FROM agent_notices WHERE key_id = ? AND id IN (${placeholders})`, [keyId, ...ids]);
+}
+
+// -- oauth ------------------------------------------------------------------
+
+interface RawOAuthClient {
+	id: string;
+	name: string;
+	redirect_uris_json: string;
+	token_endpoint_auth_method: string;
+	client_secret_hash: string | null;
+	created_at: number;
+}
+
+function mapOAuthClient(row: RawOAuthClient): OAuthClient {
+	let redirectUris: string[] = [];
+	try {
+		const parsed = JSON.parse(row.redirect_uris_json) as unknown;
+		if (Array.isArray(parsed) && parsed.every((uri) => typeof uri === 'string')) redirectUris = parsed;
+	} catch {
+		redirectUris = [];
+	}
+	return {
+		id: row.id,
+		name: row.name,
+		redirectUris,
+		tokenEndpointAuthMethod: row.token_endpoint_auth_method,
+		clientSecretHash: row.client_secret_hash,
+		createdAt: row.created_at,
+	};
+}
+
+export async function createOAuthClient(
+	db: D1Database,
+	input: {
+		id: string;
+		name: string;
+		redirectUris: string[];
+		tokenEndpointAuthMethod: string;
+		clientSecretHash: string | null;
+		createdAt: number;
+	},
+): Promise<void> {
+	await run(
+		db,
+		'INSERT INTO oauth_clients (id, name, redirect_uris_json, token_endpoint_auth_method, client_secret_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+		[
+			input.id,
+			input.name,
+			JSON.stringify(input.redirectUris),
+			input.tokenEndpointAuthMethod,
+			input.clientSecretHash,
+			input.createdAt,
+		],
+	);
+}
+
+export async function getOAuthClient(db: D1Database, id: string): Promise<OAuthClient | null> {
+	const row = await first<RawOAuthClient>(db, 'SELECT * FROM oauth_clients WHERE id = ?', [id]);
+	return row ? mapOAuthClient(row) : null;
+}
+
+interface RawOAuthTransaction {
+	id_hash: string;
+	client_id: string;
+	account_id: string | null;
+	redirect_uri: string;
+	state: string | null;
+	code_challenge: string;
+	resource: string;
+	scope: string;
+	expires_at: number;
+	created_at: number;
+}
+
+function mapOAuthTransaction(row: RawOAuthTransaction): OAuthTransaction {
+	return {
+		idHash: row.id_hash,
+		clientId: row.client_id,
+		accountId: row.account_id,
+		redirectUri: row.redirect_uri,
+		state: row.state,
+		codeChallenge: row.code_challenge,
+		resource: row.resource,
+		scope: row.scope,
+		expiresAt: row.expires_at,
+		createdAt: row.created_at,
+	};
+}
+
+export async function createOAuthTransaction(
+	db: D1Database,
+	input: {
+		idHash: string;
+		clientId: string;
+		accountId: string | null;
+		redirectUri: string;
+		state: string | null;
+		codeChallenge: string;
+		resource: string;
+		scope: string;
+		expiresAt: number;
+		createdAt: number;
+	},
+): Promise<void> {
+	await run(
+		db,
+		`INSERT INTO oauth_transactions (id_hash, client_id, account_id, redirect_uri, state, code_challenge, resource, scope, expires_at, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		[
+			input.idHash,
+			input.clientId,
+			input.accountId,
+			input.redirectUri,
+			input.state,
+			input.codeChallenge,
+			input.resource,
+			input.scope,
+			input.expiresAt,
+			input.createdAt,
+		],
+	);
+}
+
+/** Bind an unclaimed transaction to the account that just signed in. */
+export async function claimOAuthTransactionAccount(db: D1Database, idHash: string, accountId: string): Promise<boolean> {
+	const changes = await run(
+		db,
+		'UPDATE oauth_transactions SET account_id = ? WHERE id_hash = ? AND account_id IS NULL',
+		[accountId, idHash],
+	);
+	return changes === 1;
+}
+
+export async function getOAuthTransaction(db: D1Database, idHash: string): Promise<OAuthTransaction | null> {
+	const row = await first<RawOAuthTransaction>(db, 'SELECT * FROM oauth_transactions WHERE id_hash = ?', [idHash]);
+	return row ? mapOAuthTransaction(row) : null;
+}
+
+export async function deleteOAuthTransaction(db: D1Database, idHash: string): Promise<boolean> {
+	const changes = await run(db, 'DELETE FROM oauth_transactions WHERE id_hash = ?', [idHash]);
+	return changes === 1;
+}
+
+interface RawOAuthCode {
+	code_hash: string;
+	client_id: string;
+	account_id: string;
+	key_id: string;
+	redirect_uri: string;
+	code_challenge: string;
+	resource: string;
+	scope: string;
+	expires_at: number;
+	created_at: number;
+}
+
+function mapOAuthCode(row: RawOAuthCode): OAuthCode {
+	return {
+		codeHash: row.code_hash,
+		clientId: row.client_id,
+		accountId: row.account_id,
+		keyId: row.key_id,
+		redirectUri: row.redirect_uri,
+		codeChallenge: row.code_challenge,
+		resource: row.resource,
+		scope: row.scope,
+		expiresAt: row.expires_at,
+		createdAt: row.created_at,
+	};
+}
+
+export async function createOAuthCode(
+	db: D1Database,
+	input: {
+		codeHash: string;
+		clientId: string;
+		accountId: string;
+		keyId: string;
+		redirectUri: string;
+		codeChallenge: string;
+		resource: string;
+		scope: string;
+		expiresAt: number;
+		createdAt: number;
+	},
+): Promise<void> {
+	await run(
+		db,
+		`INSERT INTO oauth_codes (code_hash, client_id, account_id, key_id, redirect_uri, code_challenge, resource, scope, expires_at, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		[
+			input.codeHash,
+			input.clientId,
+			input.accountId,
+			input.keyId,
+			input.redirectUri,
+			input.codeChallenge,
+			input.resource,
+			input.scope,
+			input.expiresAt,
+			input.createdAt,
+		],
+	);
+}
+
+export async function getOAuthCode(db: D1Database, codeHash: string): Promise<OAuthCode | null> {
+	const row = await first<RawOAuthCode>(db, 'SELECT * FROM oauth_codes WHERE code_hash = ?', [codeHash]);
+	return row ? mapOAuthCode(row) : null;
+}
+
+/** Delete an authorization code; returns false when another request already used it. */
+export async function consumeOAuthCode(db: D1Database, codeHash: string): Promise<boolean> {
+	const changes = await run(db, 'DELETE FROM oauth_codes WHERE code_hash = ?', [codeHash]);
+	return changes === 1;
+}
+
+interface RawOAuthToken {
+	token_hash: string;
+	token_type: string;
+	client_id: string;
+	account_id: string;
+	key_id: string;
+	resource: string;
+	scope: string;
+	created_at: number;
+	expires_at: number;
+}
+
+function mapOAuthToken(row: RawOAuthToken): OAuthToken {
+	return {
+		tokenHash: row.token_hash,
+		tokenType: row.token_type === 'refresh' ? 'refresh' : 'access',
+		clientId: row.client_id,
+		accountId: row.account_id,
+		keyId: row.key_id,
+		resource: row.resource,
+		scope: row.scope,
+		createdAt: row.created_at,
+		expiresAt: row.expires_at,
+	};
+}
+
+export async function createOAuthToken(
+	db: D1Database,
+	input: {
+		tokenHash: string;
+		tokenType: 'access' | 'refresh';
+		clientId: string;
+		accountId: string;
+		keyId: string;
+		resource: string;
+		scope: string;
+		createdAt: number;
+		expiresAt: number;
+	},
+): Promise<void> {
+	await run(
+		db,
+		`INSERT INTO oauth_tokens (token_hash, token_type, client_id, account_id, key_id, resource, scope, created_at, expires_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		[
+			input.tokenHash,
+			input.tokenType,
+			input.clientId,
+			input.accountId,
+			input.keyId,
+			input.resource,
+			input.scope,
+			input.createdAt,
+			input.expiresAt,
+		],
+	);
+}
+
+export async function getOAuthToken(db: D1Database, tokenHash: string): Promise<OAuthToken | null> {
+	const row = await first<RawOAuthToken>(db, 'SELECT * FROM oauth_tokens WHERE token_hash = ?', [tokenHash]);
+	return row ? mapOAuthToken(row) : null;
+}
+
+/** Delete a token (used on refresh rotation and revocation). */
+export async function deleteOAuthToken(db: D1Database, tokenHash: string): Promise<boolean> {
+	const changes = await run(db, 'DELETE FROM oauth_tokens WHERE token_hash = ?', [tokenHash]);
+	return changes === 1;
+}
+
+export interface OAuthGrantSummary {
+	clientId: string;
+	clientName: string;
+	keyId: string;
+	keyName: string;
+	keyPrefix: string;
+	resource: string;
+	scope: string;
+	createdAt: number;
+	expiresAt: number;
+	tokenCount: number;
+	accessTokens: number;
+	refreshTokens: number;
+}
+
+interface RawOAuthGrantSummary {
+	client_id: string;
+	client_name: string;
+	key_id: string;
+	key_name: string;
+	key_prefix: string;
+	resource: string;
+	scope: string;
+	created_at: number;
+	expires_at: number;
+	token_count: number;
+	access_tokens: number;
+	refresh_tokens: number;
+}
+
+/** Active OAuth grants for one account, grouped by client, key, resource and scope. */
+export async function listOAuthGrantsForAccount(db: D1Database, accountId: string, now: number): Promise<OAuthGrantSummary[]> {
+	const rows = await all<RawOAuthGrantSummary>(
+		db,
+		`SELECT t.client_id, c.name AS client_name, t.key_id, k.name AS key_name, k.prefix AS key_prefix,
+			t.resource, t.scope, MIN(t.created_at) AS created_at, MAX(t.expires_at) AS expires_at,
+			COUNT(*) AS token_count,
+			SUM(CASE WHEN t.token_type = 'access' THEN 1 ELSE 0 END) AS access_tokens,
+			SUM(CASE WHEN t.token_type = 'refresh' THEN 1 ELSE 0 END) AS refresh_tokens
+		 FROM oauth_tokens t
+		 JOIN oauth_clients c ON c.id = t.client_id
+		 JOIN api_keys k ON k.id = t.key_id
+		 WHERE t.account_id = ? AND t.expires_at > ?
+		 GROUP BY t.client_id, t.key_id, t.resource, t.scope
+		 ORDER BY created_at DESC`,
+		[accountId, now],
+	);
+	return rows.map((row) => ({
+		clientId: row.client_id,
+		clientName: row.client_name,
+		keyId: row.key_id,
+		keyName: row.key_name,
+		keyPrefix: row.key_prefix,
+		resource: row.resource,
+		scope: row.scope,
+		createdAt: row.created_at,
+		expiresAt: row.expires_at,
+		tokenCount: row.token_count,
+		accessTokens: row.access_tokens,
+		refreshTokens: row.refresh_tokens,
+	}));
+}
+
+/** Revoke one grant: its tokens and any still-pending codes are deleted. */
+export async function revokeOAuthGrant(
+	db: D1Database,
+	accountId: string,
+	grant: { clientId: string; keyId: string; resource: string; scope: string },
+): Promise<number> {
+	const params = [accountId, grant.clientId, grant.keyId, grant.resource, grant.scope];
+	const where = 'account_id = ? AND client_id = ? AND key_id = ? AND resource = ? AND scope = ?';
+	const [tokens, codes] = await db.batch([
+		db.prepare(`DELETE FROM oauth_tokens WHERE ${where}`).bind(...params),
+		db.prepare(`DELETE FROM oauth_codes WHERE ${where}`).bind(...params),
+	]);
+	return (tokens?.meta.changes ?? 0) + (codes?.meta.changes ?? 0);
+}
+
+/**
+ * Delete expired OAuth rows so codes, transactions and tokens cannot accumulate
+ * forever in D1. Called from the flows that create or look them up.
+ */
+export async function purgeExpiredOAuth(db: D1Database, now: number): Promise<void> {
+	await db.batch([
+		db.prepare('DELETE FROM oauth_codes WHERE expires_at <= ?').bind(now),
+		db.prepare('DELETE FROM oauth_transactions WHERE expires_at <= ?').bind(now),
+		db.prepare('DELETE FROM oauth_tokens WHERE expires_at <= ?').bind(now),
+	]);
 }
 
 // -- settings ----------------------------------------------------------------

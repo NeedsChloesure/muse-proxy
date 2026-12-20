@@ -29,6 +29,7 @@ import { handleAgentRequest } from './agent/router';
 import { renderLanding } from './landing';
 import { handleEmail } from './mail/email';
 import { handleMcpRequest } from './mcp/router';
+import { handleOAuthRequest } from './oauth/router';
 import { problem, toErrorResponse } from './lib/http';
 
 const AGENT_PREFIX = '/api/agent';
@@ -61,9 +62,15 @@ export default {
 				return await handleAgentRequest(request, env, ctx);
 			}
 
+			// OAuth discovery, registration, authorization and token endpoints for
+			// MCP clients. Public by design except the authorize consent step.
+			const oauth = await handleOAuthRequest(request, env);
+			if (oauth) return oauth;
+
 			// MCP is its own transport: one endpoint, POST only, authenticated with
-			// the same Bearer key. Dispatched before the Hono router so its status
-			// codes and headers are not rewritten by the JSON API's envelope.
+			// the same Bearer key (or an OAuth access token). Dispatched before the
+			// Hono router so its status codes and headers are not rewritten by the
+			// JSON API's envelope.
 			if (path === MCP_PATH || path === MCP_PATH + '/') return await handleMcpRequest(request, env, ctx);
 
 			if (path === '/api' || path.startsWith('/api/')) {

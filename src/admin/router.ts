@@ -19,6 +19,7 @@ import { allProviders } from '../providers/registry';
 import { connectionRoutes } from './connections';
 import { keyRoutes } from './keys';
 import { mailRoutes } from './mail';
+import { oauthRoutes } from './oauth';
 
 const MAX_FAILED_LOGINS = 10;
 const LOCKOUT_MS = 15 * 60 * 1000;
@@ -205,6 +206,7 @@ adminRoutes.get('/meta', async (c) => {
 adminRoutes.route('/connections', connectionRoutes);
 adminRoutes.route('/keys', keyRoutes);
 adminRoutes.route('/mail', mailRoutes);
+adminRoutes.route('/oauth', oauthRoutes);
 
 const accounts = new Hono<AppBindings>();
 accounts.use('*', requireSession, requireSameOrigin, requireAdmin);
